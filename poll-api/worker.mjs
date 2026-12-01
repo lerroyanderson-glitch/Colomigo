@@ -56,13 +56,14 @@ export function currentPoll(now = Date.now()) {
 // The field-note question follows the same issue clock but keeps its own ballot.
 const FIELD_QUESTIONS = [
   "Before committing, can you verify when the capacity will be energized?",
-  "Can the proposed facility support your workload's actual power and cooling needs?",
+  "Can your provider confirm when the capacity you need will be energized?",
   "Do you have a contractually supported date for the capacity you need?"
 ];
 export function currentFieldPoll(now = Date.now()) {
   const issue = currentPoll(now);
   return {
-    id: `field-${issue.cycle}`,
+    // Issue 002's first prompt went live. Keep ballots for the revised question separate.
+    id: issue.cycle === 1 ? "field-1-capacity-delivery" : `field-${issue.cycle}`,
     question: FIELD_QUESTIONS[issue.cycle % FIELD_QUESTIONS.length],
     cycle: issue.cycle,
     startsAt: issue.startsAt,

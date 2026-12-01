@@ -49,10 +49,10 @@ async function loadWire(){
     document.getElementById('wire-grid').replaceChildren(...valid.map(wireCard));
     document.getElementById('additional-sources').hidden = valid.length === 0;
     const old=Math.floor((Date.now()-Date.parse(feed.updated_at+'T00:00:00Z'))/86400000)>21;
-    status.textContent='Sources reviewed '+displayDate(feed.updated_at)+(old?'. Next editorial refresh is due.':'. Publication dates appear with each story.');
+    status.textContent='Sources reviewed '+displayDate(feed.updated_at)+(old?'. Next editorial refresh is due.':'. Publication dates appear with each source.');
     filterStories();
   }catch{
-    status.textContent='Live feed unavailable; showing the last saved source selection.';
+    status.textContent='Showing the saved source selection.';
   }
 }
 loadWire();
@@ -104,15 +104,11 @@ const dateLabel = iso => new Intl.DateTimeFormat('en-US', {
 }).format(new Date(iso));
 function renderPoll(poll) {
   livePoll = poll;
-  const issueNumber = String(poll.cycle + 1).padStart(3, '0');
-  document.getElementById('issue-number').textContent = 'ISSUE ' + issueNumber;
-  document.getElementById('field-issue-number').textContent = issueNumber;
   document.getElementById('poll-question').textContent = poll.question;
   const endExclusive = new Date(poll.endsAt);
   endExclusive.setUTCDate(endExclusive.getUTCDate() - 1);
   const range = dateLabel(poll.startsAt).toUpperCase() + '–' + dateLabel(endExclusive.toISOString()).toUpperCase();
   document.getElementById('pulse-dates').textContent = 'CURRENT PULSE / ' + range;
-  document.getElementById('issue-dates').textContent = range;
   pollChoices.replaceChildren();
   poll.options.forEach(option => {
     const label = document.createElement('label');
@@ -158,7 +154,7 @@ function displayVoteResults(payload) {
     row.append(heading,track);
     container.append(row);
   });
-  pollMessage('Live community results after your vote. One ballot per browser per issue; you can change your selection.');
+  pollMessage('Your ballot is saved for this issue. You can update your answer.');
 }
 
 pollForm.addEventListener('submit', async event => {
@@ -186,7 +182,7 @@ document.getElementById('change-answer').addEventListener('click', () => {
   pollResult.hidden = true;
   pollForm.hidden = false;
   pollForm.reset();
-  pollMessage('Changing your choice will update your existing vote, not add a second vote.');
+  pollMessage('Changing your answer updates your existing ballot.');
 });
 
 async function initializeSharedPoll() {
@@ -206,7 +202,7 @@ async function initializeSharedPoll() {
     if (!payload.poll || !Array.isArray(payload.poll.options)) throw new Error('Invalid poll configuration');
     renderPoll(payload.poll);
     if (payload.votedChoice) displayVoteResults(payload);
-    else pollMessage('Submit one vote to unlock live community percentages.');
+    else pollMessage('Submit your answer to see recorded totals.');
   } catch {
     disablePoll('Community voting is temporarily unavailable. No vote has been recorded.');
   }
@@ -215,6 +211,7 @@ initializeSharedPoll();
 
 // The compact FIELD NOTE poll has its own issue-specific ballot in the same database.
 const fieldForm = document.getElementById('field-poll-form');
+const fieldQuestion = document.getElementById('field-poll-title');
 const fieldResult = document.getElementById('field-poll-results');
 const fieldStatus = document.getElementById('field-poll-status');
 const fieldSubmit = fieldForm.querySelector('button[type="submit"]');
@@ -225,7 +222,6 @@ function showFieldResults(payload) {
       !Array.isArray(payload.results.options)) throw new Error('Results unavailable');
   fieldForm.hidden = true;
   fieldResult.hidden = false;
-  document.getElementById('field-poll-results-title').textContent = payload.poll.question;
   document.getElementById('field-poll-total').textContent =
     payload.results.totalVotes.toLocaleString() + (payload.results.totalVotes === 1 ? ' vote' : ' votes') + ' this issue';
   const breakdown = document.getElementById('field-poll-breakdown');
@@ -243,6 +239,7 @@ function showFieldResults(payload) {
 
 fieldForm.addEventListener('submit', async event => {
   event.preventDefault();
+  if (!fieldPoll || !browserVoter) return;
   const choice = fieldForm.querySelector('input[name="field-choice"]:checked');
   if (!choice) {fieldStatus.textContent = 'Choose yes or no to vote.'; return;}
   fieldSubmit.disabled = true;
@@ -264,24 +261,29 @@ document.getElementById('field-poll-change').addEventListener('click', () => {
 });
 
 async function initializeFieldPoll() {
+  if (Date.now() >= Date.parse(fieldForm.dataset.closesAt)) {
+    fieldStatus.textContent = 'Voting for this Field Note has closed.';
+    return;
+  }
   // The optional Worker backend does not yet implement this second poll.
   if (!apiUrl.startsWith('/.netlify/functions/')) {
-    fieldStatus.textContent = 'This issue’s question is temporarily unavailable.';
+    fieldStatus.textContent = 'Voting is temporarily unavailable.';
     return;
   }
   try {
     browserVoter = browserVoter || getBrowserVoter();
     const payload = await pollRequest('?scope=field');
-    if (!payload.poll || !Array.isArray(payload.poll.options) || payload.poll.options.length !== 2)
-      throw new Error('Invalid question');
+    if (payload.poll?.id !== fieldForm.dataset.pollId || payload.poll.question !== fieldQuestion.textContent ||
+        !Array.isArray(payload.poll.options) || payload.poll.options.map(option => option.id).join(',') !== 'yes,no') {
+      throw new Error('Field poll does not match this issue');
+    }
     fieldPoll = payload.poll;
-    document.getElementById('field-poll-title').textContent = fieldPoll.question;
     if (payload.votedChoice) showFieldResults(payload);
-    else {fieldForm.hidden = false;fieldStatus.textContent = 'One anonymous ballot per browser for this issue.';}
+    else {fieldForm.hidden = false;fieldStatus.textContent = 'One ballot per browser. No name or email required.';}
   } catch {
     fieldForm.hidden = true;
     fieldResult.hidden = true;
-    fieldStatus.textContent = 'This issue’s question is temporarily unavailable. No vote has been recorded.';
+    fieldStatus.textContent = 'Voting is temporarily unavailable.';
   }
 }
 initializeFieldPoll();
