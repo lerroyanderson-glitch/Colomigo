@@ -115,3 +115,18 @@ test("field-note yes/no poll has separate recorded totals and rotates with the i
   assert.equal((await call({method:"POST",body:{pollId:field.id,choiceId:"other",voterId:idA}})).status,400);
   assert.notEqual(currentFieldPoll(Date.UTC(2026,10,24)).id, currentFieldPoll(Date.UTC(2026,10,3)).id);
 });
+
+test("revised Issue 002 question keeps earlier workload ballots separate",async context=>{
+  context.mock.timers.enable({apis:["Date"],now:new Date("2026-12-01T12:00:00Z")});
+  const db=memoryDb();
+  const previousBallot="field-1:previous-voter-hash";
+  db.records.set(previousBallot,{choice:"no"});
+  const call=makeClient(db);
+  const cast=pollId=>call({method:"POST",body:{pollId,choiceId:"yes",voterId:idA}});
+  assert.equal((await cast("field-1")).status,409);
+  const revised=await cast("field-1-capacity-delivery");
+  assert.equal(revised.status,200);
+  assert.equal(revised.payload.results.totalVotes,1);
+  assert.equal(db.records.get(previousBallot).choice,"no");
+  assert.equal(currentFieldPoll(new Date("2026-12-15T00:00:00Z")).id,"field-2");
+});
