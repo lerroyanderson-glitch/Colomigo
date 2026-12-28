@@ -3,7 +3,7 @@ import { cp, rm, mkdir } from 'node:fs/promises';
 
 const files = [
   'index.html', 'assets', 'insights', 'about',
-  'colocation-renewals', 'colocation-relocations',
+  'colocation-renewals', 'colocation-relocations', 'hive-search',
   '_redirects', 'robots.txt', 'sitemap.xml'
 ];
 await rm('dist',{recursive:true,force:true});
